@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import Swal from 'sweetalert2'; 
 
 // Import Icons
 import { 
@@ -106,8 +107,37 @@ export default function MechanicDashboard() {
         }
     };
 
-    async function updateStatus(id: string, status: JobStatus, reason: string = "") {
+    async function updateStatus(id: string, status: JobStatus, reason: string = "", isReopen: boolean = false) {
         if (!currentMechanic) return;
+        
+        // ถ้าเป็นการกดซ่อมใหม่ (จากสถานะ Completed -> In Progress)
+        if (isReopen && status === 'in_progress') {
+            const result = await Swal.fire({
+                title: 'ยืนยันการเปิดงานซ่อมใหม่?',
+                text: "สถานะงานจะเปลี่ยนกลับเป็น 'กำลังดำเนินการ' เพื่อให้คุณเริ่มงานใหม่",
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonColor: '#3085d6',
+                cancelButtonColor: '#d33',
+                confirmButtonText: 'ยืนยัน',
+                cancelButtonText: 'ยกเลิก'
+            });
+
+            if (!result.isConfirmed) return;
+        }
+
+        // ถ้าเป็นการกดซ่อมใหม่ (จากสถานะ Declined -> In Progress) 
+        if (isReopen && status === 'pending') { // แก้ไข: ตรงนี้ถ้าส่ง pending มาต้องเปลี่ยนเป็น in_progress ตามที่ตกลง
+             // แต่ใน JSX ด้านล่างคุณส่ง in_progress มาแล้ว ดังนั้นส่วนนี้อาจไม่ได้ใช้
+             // แต่ถ้าจะให้ชัวร์ ควรแก้ logic ให้รองรับการส่ง in_progress จาก Declined ด้วย
+        }
+        
+        // Logic เพิ่มเติม: ถ้ามาจาก Declined และต้องการ Reopen -> ให้ไป in_progress (ตามที่แก้ใน JSX)
+        // ซึ่ง JSX ส่ง in_progress มาแล้ว ดังนั้นจะเข้าเงื่อนไขแรก (Completed -> In Progress) ได้เลย
+        // แต่เพื่อความชัดเจน แยก message ก็ได้ครับ
+
+        const finalReason = (isReopen) ? "" : reason;
+
         try {
             const res = await fetch('http://localhost:4000/mechanic/jobs/update', {
                 method: 'PUT',
@@ -115,31 +145,49 @@ export default function MechanicDashboard() {
                 body: JSON.stringify({
                     id: id,
                     status: status,
-                    reason: reason,
+                    reason: finalReason,
                     tech_id: currentMechanic.tech_id
                 })
             });
             if (res.ok) {
                 const updatedCompletedAt = status === 'completed' 
                     ? new Date().toLocaleString('th-TH') 
-                    : (status === 'in_progress' ? undefined : jobs.find(j => j.id === id)?.completed_at);
+                    : (status === 'in_progress' || status === 'pending' ? undefined : jobs.find(j => j.id === id)?.completed_at);
 
                 setJobs((prev) => prev.map((j) => (j.id === id ? { 
                     ...j, 
                     status, 
-                    reason, 
+                    reason: finalReason,
                     tech_id: currentMechanic.tech_id,
                     completed_at: updatedCompletedAt
                 } : j)));
+
+                const Toast = Swal.mixin({
+                    toast: true,
+                    position: 'top-end',
+                    showConfirmButton: false,
+                    timer: 2000,
+                    timerProgressBar: true,
+                });
+                
+                let msg = "อัปเดตสถานะเรียบร้อย";
+                if (status === 'accepted') msg = "รับงานเรียบร้อย";
+                if (status === 'completed') msg = "งานเสร็จสิ้นแล้ว!";
+                if (status === 'declined') msg = "บันทึกสถานะไม่สำเร็จแล้ว";
+                if (status === 'pending') msg = "เปิดงานซ่อมใหม่เรียบร้อย";
+                if (isReopen && status === 'in_progress') msg = "เปิดงานซ่อมใหม่เรียบร้อย (กำลังดำเนินการ)";
+                if (status === 'in_progress' && !isReopen) msg = "เริ่มดำเนินการซ่อม";
+
+                Toast.fire({ icon: 'success', title: msg });
+
             } else {
-                alert("เกิดข้อผิดพลาดในการอัปเดตสถานะ");
+                Swal.fire('Error', 'เกิดข้อผิดพลาดในการอัปเดตสถานะ', 'error');
             }
         } catch (error) {
-            alert("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้");
+            Swal.fire('Error', 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้', 'error');
         }
     }
 
-    // ✅ ฟังก์ชันใหม่: เปิด Modal พร้อมรีเซ็ตข้อมูลเป็นค่าปัจจุบันเสมอ (แก้ปัญหาจำค่าเดิม)
     const handleOpenProfileModal = () => {
         if (currentMechanic) {
             setProfileData({
@@ -155,38 +203,62 @@ export default function MechanicDashboard() {
 
     const handleSaveProfile = async () => {
         if (!currentMechanic) return;
+
+        // Validation เบอร์โทร
+        const cleanTel = profileData.tel.replace(/[- ]/g, "");
+        if (!/^\d+$/.test(cleanTel)) {
+            Swal.fire('ข้อมูลไม่ถูกต้อง', 'เบอร์โทรศัพท์ต้องเป็นตัวเลขเท่านั้น', 'warning');
+            return;
+        }
+        if (cleanTel.length !== 10 || !cleanTel.startsWith("0")) {
+            Swal.fire('ข้อมูลไม่ถูกต้อง', 'กรุณากรอกเบอร์โทรศัพท์ให้ครบ 10 หลัก (เช่น 081xxxxxxx)', 'warning');
+            return;
+        }
+
+        // ✅ Validation อีเมล (ต้องมี @ และ .)
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailRegex.test(profileData.email)) {
+            Swal.fire('ข้อมูลไม่ถูกต้อง', 'กรุณากรอกอีเมลให้ถูกต้อง (เช่น example@mail.com)', 'warning');
+            return;
+        }
+
         try {
             const res = await fetch('http://localhost:4000/mechanic/profile/update', {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     id: currentMechanic.tech_id,
-                    ...profileData
+                    ...profileData,
+                    tel: cleanTel
                 })
             });
 
-            const data = await res.json(); // ✅ อ่านข้อมูล JSON ที่ส่งกลับมา
+            const data = await res.json();
 
             if (res.ok) {
                 const updatedMechanic = {
                     ...currentMechanic,
                     tech_name: profileData.name,
                     tech_lname: profileData.lname,
-                    tech_tel: profileData.tel,
+                    tech_tel: cleanTel,
                     tech_email: profileData.email,
                     tech_pass: profileData.password
                 };
                 setCurrentMechanic(updatedMechanic);
                 localStorage.setItem('currentMechanic', JSON.stringify(updatedMechanic));
                 
-                alert("บันทึกข้อมูลเรียบร้อย");
+                Swal.fire({
+                    icon: 'success',
+                    title: 'บันทึกข้อมูลเรียบร้อย',
+                    showConfirmButton: false,
+                    timer: 1500
+                });
                 setProfileModalOpen(false);
             } else {
-                // ✅ แจ้งเตือนตามที่ Backend ส่งมา (เช่น "เบอร์นี้มีผู้ใช้แล้ว")
-                alert(data.error || "บันทึกไม่สำเร็จ");
+                Swal.fire('บันทึกไม่สำเร็จ', data.error || 'เกิดข้อผิดพลาด', 'error');
             }
         } catch (error) {
-            alert("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้");
+            Swal.fire('Error', 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้', 'error');
         }
     };
 
@@ -206,6 +278,17 @@ export default function MechanicDashboard() {
     }
 
     function submitFailReason() {
+        if (!modalReason.trim()) {
+            Swal.fire({
+                title: 'กรุณาระบุเหตุผล',
+                text: 'คุณจำเป็นต้องระบุสาเหตุที่ไม่สำเร็จก่อนบันทึก',
+                icon: 'warning',
+                confirmButtonText: 'ตกลง',
+                confirmButtonColor: '#d33'
+            });
+            return;
+        }
+
         if (modalJobId) {
             updateStatus(modalJobId, "declined", modalReason);
             closeModal();
@@ -215,8 +298,20 @@ export default function MechanicDashboard() {
     }
 
     function logout() {
-        localStorage.removeItem('currentMechanic');
-        router.replace('/mechanic/login');
+        Swal.fire({
+            title: 'คุณต้องการออกจากระบบ?',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#d33',
+            cancelButtonColor: '#3085d6',
+            confirmButtonText: 'ใช่, ออกจากระบบ',
+            cancelButtonText: 'ยกเลิก'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                localStorage.removeItem('currentMechanic');
+                router.replace('/mechanic/login');
+            }
+        });
     }
 
     const getVisibleJobs = () => {
@@ -300,7 +395,20 @@ export default function MechanicDashboard() {
                                 <div><label className="text-sm font-bold text-gray-600">ชื่อ</label><input type="text" value={profileData.name} onChange={(e) => setProfileData({...profileData, name: e.target.value})} className="w-full border rounded-lg p-2 mt-1" /></div>
                                 <div><label className="text-sm font-bold text-gray-600">นามสกุล</label><input type="text" value={profileData.lname} onChange={(e) => setProfileData({...profileData, lname: e.target.value})} className="w-full border rounded-lg p-2 mt-1" /></div>
                             </div>
-                            <div><label className="text-sm font-bold text-gray-600">เบอร์โทรศัพท์</label><input type="tel" value={profileData.tel} onChange={(e) => setProfileData({...profileData, tel: e.target.value})} className="w-full border rounded-lg p-2 mt-1" /></div>
+                            <div>
+                                <label className="text-sm font-bold text-gray-600">เบอร์โทรศัพท์</label>
+                                <input 
+                                    type="tel" 
+                                    maxLength={10} 
+                                    value={profileData.tel} 
+                                    onChange={(e) => {
+                                        const val = e.target.value.replace(/\D/g, ''); 
+                                        setProfileData({...profileData, tel: val});
+                                    }}
+                                    className="w-full border rounded-lg p-2 mt-1" 
+                                />
+                                <p className="text-xs text-gray-400 mt-1">* กรอกตัวเลขให้ครบ 10 หลัก</p>
+                            </div>
                             <div><label className="text-sm font-bold text-gray-600">อีเมล</label><input type="email" value={profileData.email} onChange={(e) => setProfileData({...profileData, email: e.target.value})} className="w-full border rounded-lg p-2 mt-1" /></div>
                             <div><label className="text-sm font-bold text-gray-600">รหัสผ่าน</label><input type="text" value={profileData.password} onChange={(e) => setProfileData({...profileData, password: e.target.value})} className="w-full border rounded-lg p-2 mt-1" placeholder="ตั้งรหัสผ่านใหม่" /></div>
                         </div>
@@ -340,16 +448,12 @@ export default function MechanicDashboard() {
                     <div>
                         <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
                             <span className="bg-blue-100 text-blue-600 p-2 rounded-full"><FaUser size={14}/></span>
-                            ยินดีต้อนรับ, ช่าง {currentMechanic?.tech_name} {currentMechanic?.tech_lname}
-                            {/* ✅ เรียกใช้ฟังก์ชัน handleOpenProfileModal แทนการ setProfileModalOpen(true) ตรงๆ */}
+                            ยินดีต้อนรับ, {currentMechanic?.tech_name} {currentMechanic?.tech_lname}
                             <button onClick={handleOpenProfileModal} className="ml-2 text-gray-400 hover:text-blue-600 transition-colors" title="แก้ไขข้อมูลส่วนตัว">
                                 <FaEdit size={16} />
                             </button>
                         </h2>
                         <div className="flex flex-wrap gap-4 text-sm text-gray-600 mt-2 ml-10">
-                            <span className="flex items-center gap-1 bg-blue-50 text-blue-700 px-2 py-0.5 rounded border border-blue-100 font-medium">
-                                <FaTools size={12}/> {currentMechanic?.tech_specialty || "ไม่ระบุความชำนาญ"}
-                            </span>
                             <span className="flex items-center gap-1">
                                 <FaPhone size={12} className="text-green-500"/> {currentMechanic?.tech_tel}
                             </span>
@@ -415,7 +519,6 @@ export default function MechanicDashboard() {
                                 </div>
                                 <div className="text-gray-500 text-sm flex items-center gap-1 mb-2">
                                     <span className="flex items-center gap-1"><FaCalendarAlt size={13} /> แจ้ง: {job.scheduled}</span>
-                                    {/* ✅ แสดงเวลาเสร็จ */}
                                     {job.status === 'completed' && job.completed_at && (
                                         <span className="flex items-center gap-1 text-green-600 ml-3 font-medium bg-green-50 px-2 py-0.5 rounded-full">
                                             <FaCheckCircle size={13} /> เสร็จ: {job.completed_at}
@@ -452,8 +555,14 @@ export default function MechanicDashboard() {
                                         </>
                                     )}
                                     {job.status === "completed" && (
-                                        <button onClick={() => updateStatus(job.id, "in_progress")} className="px-3 py-2 rounded-lg bg-yellow-500 text-white font-medium hover:bg-yellow-600 transition-all duration-200 flex items-center justify-center gap-2">
+                                        <button onClick={() => updateStatus(job.id, "in_progress", "", true)} className="px-3 py-2 rounded-lg bg-yellow-500 text-white font-medium hover:bg-yellow-600 transition-all duration-200 flex items-center justify-center gap-2">
                                             <FaRedo size={14} /> เริ่มซ่อมใหม่
+                                        </button>
+                                    )}
+                                    {/* ✅ ปุ่มซ่อมใหม่เมื่อถูกปฏิเสธ (ส่ง isReopen = true) */}
+                                    {job.status === "declined" && (
+                                        <button onClick={() => updateStatus(job.id, "in_progress", "", true)} className="px-3 py-2 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-700 transition-all duration-200 flex items-center justify-center gap-2">
+                                            <FaRedo size={14} /> ซ่อมใหม่
                                         </button>
                                     )}
                                 </div>
@@ -479,41 +588,41 @@ export default function MechanicDashboard() {
 }
 
 function readableStatus(s: JobStatus) {
-    switch (s) {
-        case "pending": return "ยังไม่ได้ทำ";
-        case "accepted": return "รับงาน";
-        case "in_progress": return "กำลังทำ";
-        case "completed": return "เสร็จแล้ว";
-        case "declined": return "ไม่สำเร็จ";
-    }
+  switch (s) {
+    case "pending": return "ยังไม่ได้ทำ";
+    case "accepted": return "รับงาน";
+    case "in_progress": return "กำลังทำ";
+    case "completed": return "เสร็จแล้ว";
+    case "declined": return "ไม่สำเร็จ";
+  }
 }
 
 function getStatusBg(s: JobStatus) {
-    switch (s) {
-        case "pending": return "bg-red-200";
-        case "accepted": return "bg-green-200";
-        case "in_progress": return "bg-yellow-200";
-        case "completed": return "bg-blue-200";
-        case "declined": return "bg-gray-200";
-    }
+  switch (s) {
+    case "pending": return "bg-red-200";
+    case "accepted": return "bg-green-200";
+    case "in_progress": return "bg-yellow-200";
+    case "completed": return "bg-blue-200";
+    case "declined": return "bg-gray-200";
+  }
 }
 
 function getStatusText(s: JobStatus) {
-    switch (s) {
-        case "pending": return "text-red-900";
-        case "accepted": return "text-green-900";
-        case "in_progress": return "text-yellow-900";
-        case "completed": return "text-blue-900";
-        case "declined": return "text-gray-900";
-    }
+  switch (s) {
+    case "pending": return "text-red-900";
+    case "accepted": return "text-green-900";
+    case "in_progress": return "text-yellow-900";
+    case "completed": return "text-blue-900";
+    case "declined": return "text-gray-900";
+  }
 }
 
 function getStatusIcon(s: JobStatus) {
-    switch (s) {
-        case "pending": return <FaClock size={14} />;
-        case "accepted": return <FaThumbsUp size={14} />;
-        case "in_progress": return <FaSpinner size={14} />;
-        case "completed": return <FaCheck size={14} />;
-        case "declined": return <FaTimesCircle size={14} />;
-    }
+  switch (s) {
+    case "pending": return <FaClock size={14} />;
+    case "accepted": return <FaThumbsUp size={14} />;
+    case "in_progress": return <FaSpinner size={14} />;
+    case "completed": return <FaCheck size={14} />;
+    case "declined": return <FaTimesCircle size={14} />;
+  }
 }

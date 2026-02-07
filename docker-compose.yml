@@ -38,7 +38,7 @@ services:
     container_name: repair_api
     restart: always
     ports:
-      - "4000:3000"  # map Port 4000 ออกมา
+      - "4000:4000"  # map Port 4000 ออกมา
     depends_on:
       db:
         condition: service_healthy

@@ -1,8 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import { useState, useEffect } from "react";
-import { FaMapMarkerAlt } from "@react-icons/all-files/fa/FaMapMarkerAlt";
+import { useState, useEffect, useMemo } from "react";
+import Swal from 'sweetalert2'; // อย่าลืม npm install sweetalert2
+// ... (Import Icons เดิมของคุณ) ...
 import { FaPaperPlane } from "@react-icons/all-files/fa/FaPaperPlane";
 import { FaClock } from "@react-icons/all-files/fa/FaClock";
 import { FaUser } from "@react-icons/all-files/fa/FaUser";
@@ -11,6 +12,11 @@ import { FaBuilding } from "@react-icons/all-files/fa/FaBuilding";
 import { FaTools } from "@react-icons/all-files/fa/FaTools";
 import { FaEdit } from "@react-icons/all-files/fa/FaEdit";
 import { FaSave } from "@react-icons/all-files/fa/FaSave";
+import { FaCheckCircle } from "@react-icons/all-files/fa/FaCheckCircle";
+import { FaSpinner } from "@react-icons/all-files/fa/FaSpinner";
+import { FaTimesCircle } from "@react-icons/all-files/fa/FaTimesCircle";
+import { FaThumbsUp } from "@react-icons/all-files/fa/FaThumbsUp";
+import { FaStar } from "@react-icons/all-files/fa/FaStar";
 
 // --- Types ---
 type RequestStatus = "pending" | "confirmed" | "in_progress" | "completed" | "declined" | "accepted";
@@ -23,6 +29,7 @@ type ServiceRequest = {
   description: string;
   category: string;
   requestDate: string;
+  completedDate?: string;
   status: RequestStatus;
   reason?: string;
   tech_name?: string;
@@ -31,28 +38,27 @@ type ServiceRequest = {
 
 const CATEGORIES = [
   { value: "networking", label: "เครือข่าย (Internet/Wifi)" },
-  { value: "hardware", label: "ฮาร์ดแวร์ (คอมพิวเตอร์/อุปกรณ์)" },
-  { value: "software", label: "ซอฟต์แวร์ (โปรแกรม/ไวรัส)" },
+  { value: "hardware", label: "ฮาร์ดแวร์/ซอฟต์แวร์ (คอมพิวเตอร์/โปรแกรม)" },
   { value: "printer", label: "เครื่องพิมพ์" },
-  { value: "surveillance", label: "ระบบกล้องวงจรปิด" },
   { value: "other", label: "อื่น ๆ" },
 ];
 
-// ✅ กำหนด Props ให้ตรงกับที่หน้าแม่ส่งมา (แก้ตัวแดง)
 type ServiceHistoryProps = {
   currentUser: any; 
   onLogout: () => void;
 };
 
 export default function ServiceHistory({ currentUser, onLogout }: ServiceHistoryProps) {
+  const [user, setUser] = useState<any>(currentUser);
+  
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
   const [activeTab, setActiveTab] = useState<"form" | "history">("form");
   const [showForm, setShowForm] = useState(false);
   const [formClosing, setFormClosing] = useState(false);
-  const [successMessage, setSuccessMessage] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  // State แก้ไขโปรไฟล์
+  const [filter, setFilter] = useState<string>("all");
+
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [profileData, setProfileData] = useState({
       name: "", lname: "", tel: "", department: ""
@@ -64,14 +70,14 @@ export default function ServiceHistory({ currentUser, onLogout }: ServiceHistory
     category: "networking",
   });
 
-  // ใช้ currentUser จาก Props โดยตรงได้เลย (ไม่ต้องสร้าง State user ซ้ำซ้อน)
-  const user = currentUser;
-
+  // ✅ แก้ไข: ลบ useEffect ที่เช็ค LocalStorage แล้ว Redirect ออกไปเลย
+  // เพราะหน้านี้ถูกควบคุมโดยไฟล์แม่ (RequestServicePage) แล้ว
   useEffect(() => {
-    if (user) {
-      fetchHistory(user.user_id);
+    if (currentUser) {
+      setUser(currentUser);
+      fetchHistory(currentUser.user_id);
     }
-  }, [user]);
+  }, [currentUser]);
 
   const fetchHistory = async (userId: any) => {
     if (!userId) return;
@@ -88,6 +94,7 @@ export default function ServiceHistory({ currentUser, onLogout }: ServiceHistory
           description: item.details || item.title,
           category: item.type === 'networking' ? 'networking' : 'hardware',
           requestDate: new Date(item.created_at).toLocaleString('th-TH'),
+          completedDate: item.completed_at ? new Date(item.completed_at).toLocaleString('th-TH') : undefined,
           status: item.status,
           reason: item.reason,
           tech_name: item.tech_name,
@@ -127,20 +134,23 @@ export default function ServiceHistory({ currentUser, onLogout }: ServiceHistory
       });
 
       if (res.ok) {
-        setSuccessMessage(true);
+        Swal.fire({
+            title: 'บันทึกสำเร็จ!',
+            text: 'ส่งเรื่องแจ้งซ่อมเรียบร้อยแล้ว',
+            icon: 'success',
+            timer: 2000,
+            showConfirmButton: false
+        });
+        
         fetchHistory(user.user_id);
-        setTimeout(() => {
-          setSuccessMessage(false);
-          setShowForm(false);
-          setFormData({ address: "", description: "", category: "networking" });
-          setActiveTab("history");
-        }, 2000);
+        setShowForm(false);
+        setFormData({ address: "", description: "", category: "networking" });
+        setActiveTab("history");
       } else {
-        alert("บันทึกไม่สำเร็จ");
+        Swal.fire('บันทึกไม่สำเร็จ', 'กรุณาลองใหม่อีกครั้ง', 'error');
       }
     } catch (err) {
-      console.error(err);
-      alert("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้");
+      Swal.fire('Error', 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้', 'error');
     } finally {
       setIsLoading(false);
     }
@@ -159,30 +169,74 @@ export default function ServiceHistory({ currentUser, onLogout }: ServiceHistory
   };
 
   const handleSaveProfile = async () => {
-      if (!user) return;
-      try {
-          const res = await fetch('http://localhost:4000/user/profile/update', {
-              method: 'PUT',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                  id: user.user_id,
-                  ...profileData
-              })
+    if (!user) return;
+
+    // Validation เบอร์โทร
+    const cleanTel = profileData.tel.replace(/[- ]/g, "");
+    if (!/^\d+$/.test(cleanTel)) {
+        Swal.fire('ข้อมูลไม่ถูกต้อง', 'เบอร์โทรศัพท์ต้องเป็นตัวเลขเท่านั้น', 'warning');
+        return;
+    }
+    if (cleanTel.length !== 10 || !cleanTel.startsWith("0")) {
+        Swal.fire('ข้อมูลไม่ถูกต้อง', 'กรุณากรอกเบอร์โทรศัพท์ให้ครบ 10 หลัก', 'warning');
+        return;
+    }
+
+    try {
+      const res = await fetch('http://localhost:4000/user/profile/update', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            id: user.user_id,
+            ...profileData,
+            tel: cleanTel
+        })
+      });
+
+      const data = await res.json();
+
+      if (res.ok) {
+          const updatedUser = {
+            ...user,
+            user_name: profileData.name,
+            user_lname: profileData.lname,
+            tel: cleanTel,
+            department: profileData.department
+          };
+          
+          setUser(updatedUser); 
+          // ✅ ใช้ Key 'user_data' ให้ตรงกันกับไฟล์หน้าหลัก
+          localStorage.setItem('user_data', JSON.stringify(updatedUser)); 
+          
+          Swal.fire({
+            title: 'บันทึกเรียบร้อย',
+            icon: 'success',
+            timer: 1500,
+            showConfirmButton: false
           });
-
-          const data = await res.json();
-
-          if (res.ok) {
-              // อัปเดตข้อมูลใน LocalStorage ผ่านหน้าแม่ (แต่วิธีนี้เรา Reload หน้าเอาง่ายกว่าเพื่อให้หน้าแม่รู้ด้วย)
-              alert("บันทึกข้อมูลเรียบร้อย กรุณาเข้าสู่ระบบใหม่เพื่ออัปเดตข้อมูล");
-              onLogout(); // บังคับ Logout ให้ Login ใหม่เพื่อโหลดข้อมูลใหม่
-              setProfileModalOpen(false);
-          } else {
-              alert(data.error || "บันทึกไม่สำเร็จ");
-          }
-      } catch (error) {
-          alert("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้");
+          setProfileModalOpen(false);
+      } else {
+          Swal.fire('บันทึกไม่สำเร็จ', data.error, 'error');
       }
+    } catch (error) {
+        Swal.fire('Error', 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้', 'error');
+    }
+  };
+
+  const handleLogout = () => {
+    Swal.fire({
+        title: 'ยืนยันการออกจากระบบ?',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#d33',
+        cancelButtonColor: '#3085d6',
+        confirmButtonText: 'ออกจากระบบ',
+        cancelButtonText: 'ยกเลิก'
+    }).then((result) => {
+        if (result.isConfirmed) {
+            onLogout();
+        }
+    });
   };
 
   function getCategoryLabel(category: string) {
@@ -191,12 +245,12 @@ export default function ServiceHistory({ currentUser, onLogout }: ServiceHistory
 
   function getStatusLabel(status: RequestStatus) {
     switch (status) {
-      case "pending": return "รอยืนยัน";
+      case "pending": return "รอรับงาน";
       case "accepted": return "รับงานแล้ว";
       case "confirmed": return "ยืนยันแล้ว";
       case "in_progress": return "กำลังซ่อม";
       case "completed": return "เสร็จเรียบร้อย";
-      case "declined": return "ยกเลิก/ซ่อมไม่ได้";
+      case "declined": return "ไม่สำเร็จ";
       default: return status;
     }
   }
@@ -211,6 +265,35 @@ export default function ServiceHistory({ currentUser, onLogout }: ServiceHistory
       default: return "bg-gray-100 text-gray-700";
     }
   }
+
+  const counts = useMemo(() => {
+    return {
+      all: requests.length,
+      pending: requests.filter(r => r.status === 'pending').length,
+      accepted: requests.filter(r => r.status === 'accepted').length,
+      in_progress: requests.filter(r => r.status === 'in_progress').length,
+      completed: requests.filter(r => r.status === 'completed').length,
+      declined: requests.filter(r => r.status === 'declined').length
+    };
+  }, [requests]);
+
+  const filteredRequests = useMemo(() => {
+    if (filter === 'all') return requests;
+    return requests.filter(r => r.status === filter);
+  }, [requests, filter]);
+
+  const getFilterButtonStyle = (key: string, isActive: boolean) => {
+    if (!isActive) return "bg-white text-gray-600 border border-gray-200 hover:bg-gray-50";
+    switch (key) {
+      case 'all': return "bg-gray-800 text-white border-gray-800";
+      case 'pending': return "bg-red-500 text-white border-red-500";
+      case 'accepted': return "bg-blue-600 text-white border-blue-600";
+      case 'in_progress': return "bg-yellow-500 text-white border-yellow-500";
+      case 'completed': return "bg-green-600 text-white border-green-600";
+      case 'declined': return "bg-gray-500 text-white border-gray-500";
+      default: return "bg-gray-800 text-white";
+    }
+  };
 
   return (
     <div className="flex min-h-screen bg-[#F3F3F3]">
@@ -229,7 +312,20 @@ export default function ServiceHistory({ currentUser, onLogout }: ServiceHistory
                           <div><label className="text-sm font-bold text-gray-600">ชื่อ</label><input type="text" value={profileData.name} onChange={(e) => setProfileData({...profileData, name: e.target.value})} className="w-full border rounded-lg p-2 mt-1" /></div>
                           <div><label className="text-sm font-bold text-gray-600">นามสกุล</label><input type="text" value={profileData.lname} onChange={(e) => setProfileData({...profileData, lname: e.target.value})} className="w-full border rounded-lg p-2 mt-1" /></div>
                       </div>
-                      <div><label className="text-sm font-bold text-gray-600">เบอร์โทรศัพท์</label><input type="tel" value={profileData.tel} onChange={(e) => setProfileData({...profileData, tel: e.target.value})} className="w-full border rounded-lg p-2 mt-1" /></div>
+                      <div>
+                          <label className="text-sm font-bold text-gray-600">เบอร์โทรศัพท์</label>
+                          <input 
+                            type="tel" 
+                            maxLength={10} 
+                            value={profileData.tel} 
+                            onChange={(e) => {
+                                const val = e.target.value.replace(/\D/g, ''); 
+                                setProfileData({...profileData, tel: val});
+                            }} 
+                            className="w-full border rounded-lg p-2 mt-1" 
+                          />
+                          <p className="text-xs text-gray-400 mt-1">* กรอกตัวเลขให้ครบ 10 หลัก</p>
+                      </div>
                       <div><label className="text-sm font-bold text-gray-600">แผนก/สาขา</label><input type="text" value={profileData.department} onChange={(e) => setProfileData({...profileData, department: e.target.value})} className="w-full border rounded-lg p-2 mt-1" /></div>
                   </div>
                   <div className="flex gap-2 mt-6">
@@ -247,48 +343,15 @@ export default function ServiceHistory({ currentUser, onLogout }: ServiceHistory
           <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${formClosing ? "animate-slideDown" : "animate-slideUp"}`}>
             <div className="bg-white rounded-lg shadow-2xl max-w-2xl w-full p-8" onClick={(e) => e.stopPropagation()}>
               <h2 className="text-2xl font-bold mb-6">แจ้งเรื่องซ่อม</h2>
-
-              {successMessage && (
-                <div className="mb-4 p-4 bg-green-100 border border-green-300 rounded-lg text-green-700">
-                  ✓ บันทึกข้อมูลสำเร็จ!
-                </div>
-              )}
-
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">ชื่อ-นามสกุล</label>
-                    <input type="text" value={`${user?.user_name} ${user?.user_lname}`} readOnly className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-100 text-gray-600" />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">เบอร์โทรศัพท์</label>
-                    <input type="tel" value={user?.tel} readOnly className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-100 text-gray-600" />
-                  </div>
+                  <div><label className="block text-sm font-medium text-gray-700 mb-1">ชื่อ-นามสกุล</label><input type="text" value={`${user?.user_name} ${user?.user_lname}`} readOnly className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-100 text-gray-600" /></div>
+                  <div><label className="block text-sm font-medium text-gray-700 mb-1">เบอร์โทรศัพท์</label><input type="tel" value={user?.tel} readOnly className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-100 text-gray-600" /></div>
                 </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">ที่อยู่ / แผนก</label>
-                  <input type="text" value={formData.address} onChange={(e) => setFormData({ ...formData, address: e.target.value })} placeholder="เช่น ตึก A ห้องคอม 2" className="w-full px-3 py-2 border border-gray-300 rounded-lg" required />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">หมวดหมู่</label>
-                  <select value={formData.category} onChange={(e) => setFormData({ ...formData, category: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg">
-                    {CATEGORIES.map((cat) => <option key={cat.value} value={cat.value}>{cat.label}</option>)}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">รายละเอียดสาเหตุ</label>
-                  <textarea value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} placeholder="เช่น เน็ตหลุดบ่อย, คอมเปิดไม่ติด" className="w-full px-3 py-2 border border-gray-300 rounded-lg resize-none" rows={4} required />
-                </div>
-
-                <div className="flex gap-3 pt-4">
-                  <button type="button" onClick={() => closeForm()} className="flex-1 px-4 py-2.5 rounded-lg bg-gray-200 text-gray-800 font-medium hover:bg-gray-300">ยกเลิก</button>
-                  <button type="submit" disabled={isLoading} className="flex-1 px-4 py-2.5 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-700 flex items-center justify-center gap-2">
-                    {isLoading ? 'กำลังส่ง...' : <><FaPaperPlane size={16} /> ส่งแบบฟอร์ม</>}
-                  </button>
-                </div>
+                <div><label className="block text-sm font-medium text-gray-700 mb-1">ที่อยู่ / แผนก</label><input type="text" value={formData.address} onChange={(e) => setFormData({ ...formData, address: e.target.value })} placeholder="เช่น ตึก A ห้องคอม 2" className="w-full px-3 py-2 border border-gray-300 rounded-lg" required /></div>
+                <div><label className="block text-sm font-medium text-gray-700 mb-1">หมวดหมู่</label><select value={formData.category} onChange={(e) => setFormData({ ...formData, category: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg">{CATEGORIES.map((cat) => <option key={cat.value} value={cat.value}>{cat.label}</option>)}</select></div>
+                <div><label className="block text-sm font-medium text-gray-700 mb-1">รายละเอียดสาเหตุ</label><textarea value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} placeholder="เช่น เน็ตหลุดบ่อย, คอมเปิดไม่ติด" className="w-full px-3 py-2 border border-gray-300 rounded-lg resize-none" rows={4} required /></div>
+                <div className="flex gap-3 pt-4"><button type="button" onClick={() => closeForm()} className="flex-1 px-4 py-2.5 rounded-lg bg-gray-200 text-gray-800 font-medium hover:bg-gray-300">ยกเลิก</button><button type="submit" disabled={isLoading} className="flex-1 px-4 py-2.5 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-700 flex items-center justify-center gap-2">{isLoading ? 'กำลังส่ง...' : <><FaPaperPlane size={16} /> ส่งแบบฟอร์ม</>}</button></div>
               </form>
             </div>
           </div>
@@ -306,12 +369,8 @@ export default function ServiceHistory({ currentUser, onLogout }: ServiceHistory
           <div className="flex-1">
             <div className="mb-4 px-3 py-3 bg-blue-50 rounded-lg border border-blue-100 shadow-sm relative group">
                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2 text-blue-800 font-bold text-sm">
-                      <FaUser /> ข้อมูลผู้ใช้งาน
-                  </div>
-                  <button onClick={handleOpenProfileModal} className="text-gray-400 hover:text-blue-600 transition-colors" title="แก้ไขข้อมูลส่วนตัว">
-                      <FaEdit size={14} />
-                  </button>
+                  <div className="flex items-center gap-2 text-blue-800 font-bold text-sm"><FaUser /> ข้อมูลผู้ใช้งาน</div>
+                  <button onClick={handleOpenProfileModal} className="text-gray-400 hover:text-blue-600 transition-colors" title="แก้ไขข้อมูลส่วนตัว"><FaEdit size={14} /></button>
                </div>
                <div className="text-sm font-medium text-gray-700 truncate">{user?.user_name} {user?.user_lname}</div>
                <div className="text-xs text-gray-500 mt-1 flex items-center gap-1"><FaPhone size={10}/> {user?.tel}</div>
@@ -324,7 +383,7 @@ export default function ServiceHistory({ currentUser, onLogout }: ServiceHistory
             </ul>
           </div>
           <div className="mt-auto pt-4 border-t border-gray-200">
-            <button onClick={onLogout} className="w-full px-4 py-2 rounded-lg text-red-600 hover:bg-red-50 text-sm font-medium">ออกจากระบบ</button>
+            <button onClick={handleLogout} className="w-full px-4 py-2 rounded-lg text-red-600 hover:bg-red-50 text-sm font-medium">ออกจากระบบ</button>
           </div>
         </div>
       </div>
@@ -355,11 +414,22 @@ export default function ServiceHistory({ currentUser, onLogout }: ServiceHistory
         {activeTab === "history" && (
           <div className="animate-fadeIn">
             <h2 className="text-xl font-bold mb-4 text-gray-800 flex items-center gap-2"><FaClock className="text-green-600"/> ประวัติการแจ้ง ({requests.length})</h2>
-            {requests.length === 0 ? (
-              <div className="text-center text-gray-500 py-12 bg-white rounded-lg border border-gray-200">ยังไม่มีการแจ้งเรื่องซ่อม</div>
+            
+            {/* Filter Bar */}
+            <div className="flex gap-2 mb-6 flex-wrap overflow-x-auto pb-2">
+                <button onClick={() => setFilter("all")} className={`px-4 py-2 rounded-full text-sm font-bold whitespace-nowrap transition-all flex items-center gap-2 ${getFilterButtonStyle('all', filter === 'all')}`}><FaStar size={12}/> ทั้งหมด ({counts.all})</button>
+                <button onClick={() => setFilter("pending")} className={`px-4 py-2 rounded-full text-sm font-bold whitespace-nowrap transition-all flex items-center gap-2 ${getFilterButtonStyle('pending', filter === 'pending')}`}><FaClock size={12}/> รอรับงาน ({counts.pending})</button>
+                <button onClick={() => setFilter("accepted")} className={`px-4 py-2 rounded-full text-sm font-bold whitespace-nowrap transition-all flex items-center gap-2 ${getFilterButtonStyle('accepted', filter === 'accepted')}`}><FaThumbsUp size={12}/> รับงานแล้ว ({counts.accepted})</button>
+                <button onClick={() => setFilter("in_progress")} className={`px-4 py-2 rounded-full text-sm font-bold whitespace-nowrap transition-all flex items-center gap-2 ${getFilterButtonStyle('in_progress', filter === 'in_progress')}`}><FaSpinner size={12}/> กำลังดำเนินการ ({counts.in_progress})</button>
+                <button onClick={() => setFilter("completed")} className={`px-4 py-2 rounded-full text-sm font-bold whitespace-nowrap transition-all flex items-center gap-2 ${getFilterButtonStyle('completed', filter === 'completed')}`}><FaCheckCircle size={12}/> เสร็จสิ้น ({counts.completed})</button>
+                <button onClick={() => setFilter("declined")} className={`px-4 py-2 rounded-full text-sm font-bold whitespace-nowrap transition-all flex items-center gap-2 ${getFilterButtonStyle('declined', filter === 'declined')}`}><FaTimesCircle size={12}/> ไม่สำเร็จ ({counts.declined})</button>
+            </div>
+
+            {filteredRequests.length === 0 ? (
+              <div className="text-center text-gray-500 py-12 bg-white rounded-lg border border-gray-200">ไม่พบรายการแจ้งซ่อมในหมวดนี้</div>
             ) : (
               <div className="grid gap-4">
-                {requests.map((request) => (
+                {filteredRequests.map((request) => (
                   <div key={request.id} className="bg-white border border-gray-200 rounded-lg p-5 hover:shadow-md transition-all duration-200">
                     <div className="flex justify-between items-start mb-3">
                       <div>
@@ -373,14 +443,20 @@ export default function ServiceHistory({ currentUser, onLogout }: ServiceHistory
                         {request.description}
                     </div>
                     
+                    {request.status === 'completed' && request.completedDate && (
+                      <div className="mt-2 text-xs text-green-600 font-medium flex items-center gap-1">
+                          <FaCheckCircle /> ดำเนินการเสร็จสิ้นเมื่อ: {request.completedDate}
+                      </div>
+                    )}
+
                     {request.tech_name && (
-                       <div className="mt-3 p-3 bg-blue-50 border border-blue-100 rounded-md">
+                        <div className="mt-3 p-3 bg-blue-50 border border-blue-100 rounded-md">
                           <div className="text-xs font-bold text-blue-700 mb-1 flex items-center gap-1"><FaTools /> ช่างผู้รับผิดชอบ</div>
                           <div className="text-sm text-gray-700 font-medium">{request.tech_name}</div>
                           {request.tech_tel && (
                              <div className="text-sm text-gray-500 mt-1 flex items-center gap-1"><FaPhone size={12}/> {request.tech_tel}</div>
                           )}
-                       </div>
+                        </div>
                     )}
 
                     {request.status === 'declined' && request.reason && (

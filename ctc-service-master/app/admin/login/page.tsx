@@ -4,16 +4,17 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { FaPhone } from "@react-icons/all-files/fa/FaPhone"; // ✅ เปลี่ยนไอคอนเป็นโทรศัพท์
+import { FaPhone } from "@react-icons/all-files/fa/FaPhone";
 import { FaLock } from "@react-icons/all-files/fa/FaLock";
 import { FaSignInAlt } from "@react-icons/all-files/fa/FaSignInAlt";
 import { FaEye } from "@react-icons/all-files/fa/FaEye";
 import { FaEyeSlash } from "@react-icons/all-files/fa/FaEyeSlash";
 import { FaArrowLeft } from "@react-icons/all-files/fa/FaArrowLeft";
+import Swal from 'sweetalert2'; // ✅ นำเข้า SweetAlert2
 
 export default function AdminLoginPage() {
   const router = useRouter();
-  const [tel, setTel] = useState(""); // ✅ เปลี่ยนจาก username เป็น tel
+  const [tel, setTel] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -23,7 +24,6 @@ export default function AdminLoginPage() {
     setLoading(true);
 
     try {
-      // ✅ ส่งค่า tel และ password ไปที่ API
       const res = await fetch('http://localhost:4000/admin/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -33,17 +33,37 @@ export default function AdminLoginPage() {
       const data = await res.json();
 
       if (res.ok && data.success) {
-        // ✅ Login สำเร็จ: บันทึกข้อมูล
         localStorage.setItem('currentAdmin', JSON.stringify(data.admin));
         
-        // ✅ ใช้ replace เพื่อป้องกันปัญหาติดหน้า Login เมื่อกด Back
-        router.replace('/admin/dashboard');
+        // ✅ ใช้ SweetAlert2 แทน alert เดิม
+        Swal.fire({
+            title: 'เข้าสู่ระบบสำเร็จ!',
+            text: `ยินดีต้อนรับ ผู้ดูแลระบบ ${data.admin.add_name}`,
+            icon: 'success',
+            timer: 1500,
+            showConfirmButton: false
+        }).then(() => {
+            router.replace('/admin/dashboard');
+        });
+        
       } else {
-        alert(data.error || "เบอร์โทรศัพท์หรือรหัสผ่านไม่ถูกต้อง");
+        // ✅ แจ้งเตือนเมื่อข้อมูลผิด
+        Swal.fire({
+            title: 'เข้าสู่ระบบไม่สำเร็จ',
+            text: data.error || "เบอร์โทรศัพท์หรือรหัสผ่านไม่ถูกต้อง",
+            icon: 'error',
+            confirmButtonText: 'ตกลง',
+            confirmButtonColor: '#d33'
+        });
       }
     } catch (err) {
       console.error(err);
-      alert("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้");
+      Swal.fire({
+        title: 'Error',
+        text: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้",
+        icon: 'error',
+        confirmButtonText: 'ตกลง'
+      });
     } finally {
       setLoading(false);
     }
@@ -54,7 +74,6 @@ export default function AdminLoginPage() {
       <div className="w-full max-w-md p-6">
         <div className="bg-white rounded-lg border border-gray-200 p-8 shadow-lg relative">
           
-          {/* ✅ ปุ่มกลับหน้าหลัก */}
           <div className="absolute top-6 left-6">
             <Link 
               href="/" 
@@ -65,7 +84,6 @@ export default function AdminLoginPage() {
             </Link>
           </div>
 
-          {/* Header */}
           <div className="text-center mb-8 mt-4">
             <div className="flex items-center justify-center mb-4">
               <Image src="/logo.png" alt="CTC Logo" width={50} height={50} />
@@ -74,15 +92,12 @@ export default function AdminLoginPage() {
             <p className="text-gray-500">ระบบจัดการงานและช่าง</p>
           </div>
 
-          {/* Form */}
           <form onSubmit={handleLogin} className="space-y-4">
-            {/* Phone Field (เปลี่ยนจาก Username) */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
                 เบอร์โทรศัพท์
               </label>
               <div className="relative">
-                {/* ใช้ FaPhone แทน FaUser ให้สื่อความหมาย */}
                 <FaPhone className="absolute left-4 top-3 text-gray-400" size={16} />
                 <input
                   type="tel"
@@ -95,7 +110,6 @@ export default function AdminLoginPage() {
               </div>
             </div>
 
-            {/* Password Field */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
                 รหัสผ่าน
@@ -120,7 +134,6 @@ export default function AdminLoginPage() {
               </div>
             </div>
 
-            {/* Login Button */}
             <button
               type="submit"
               disabled={loading}
@@ -131,7 +144,6 @@ export default function AdminLoginPage() {
             </button>
           </form>
 
-          {/* Footer */}
           <div className="mt-6 text-center">
             <p className="text-xs text-gray-500">
               © 2026 CTC Service Management. All rights reserved.

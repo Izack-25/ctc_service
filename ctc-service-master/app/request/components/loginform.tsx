@@ -4,7 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import { FaPhone } from "@react-icons/all-files/fa/FaPhone";
-import { FaArrowLeft } from "@react-icons/all-files/fa/FaArrowLeft"; // ✅ เพิ่ม Icon
+import { FaArrowLeft } from "@react-icons/all-files/fa/FaArrowLeft"; 
+import Swal from 'sweetalert2'; // ✅ นำเข้า SweetAlert2
 
 type LoginFormProps = {
   onLoginSuccess: (user: any) => void;
@@ -29,13 +30,34 @@ export default function LoginForm({ onLoginSuccess }: LoginFormProps) {
       const data = await res.json();
 
       if (res.ok && data.success) {
-        onLoginSuccess(data.user);
+        // ✅ ใช้ SweetAlert2 แทน alert
+        Swal.fire({
+            title: 'เข้าสู่ระบบสำเร็จ!',
+            text: 'ยินดีต้อนรับเข้าสู่ระบบแจ้งซ่อม',
+            icon: 'success',
+            timer: 1500,
+            showConfirmButton: false
+        }).then(() => {
+            onLoginSuccess(data.user);
+        });
       } else {
-        alert(data.error || "เบอร์โทรศัพท์นี้ยังไม่ได้ลงทะเบียน");
+        // ✅ แจ้งเตือนเมื่อไม่พบเบอร์
+        Swal.fire({
+            title: 'ไม่พบข้อมูล',
+            text: data.error || "เบอร์โทรศัพท์นี้ยังไม่ได้ลงทะเบียน",
+            icon: 'warning',
+            confirmButtonText: 'ตกลง',
+            confirmButtonColor: '#f59e0b' // สีเหลืองส้ม
+        });
       }
     } catch (err) {
       console.error(err);
-      alert("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้");
+      Swal.fire({
+        title: 'Error',
+        text: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้",
+        icon: 'error',
+        confirmButtonText: 'ตกลง'
+      });
     } finally {
       setLoading(false);
     }
