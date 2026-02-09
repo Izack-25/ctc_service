@@ -75,7 +75,8 @@ export default function AdminDashboard() {
   const [query, setQuery] = useState("");
 
   const [reportMonth, setReportMonth] = useState(new Date().toISOString().slice(0, 7));
-  const [reportType, setReportType] = useState<"net_topics" | "system_topics">("net_topics");
+  // ✅ เพิ่ม type 'all'
+  const [reportType, setReportType] = useState<"all" | "net_topics" | "system_topics">("all");
 
   // Modals
   const [mechanicModalOpen, setMechanicModalOpen] = useState(false);
@@ -85,7 +86,6 @@ export default function AdminDashboard() {
   const [userModalOpen, setUserModalOpen] = useState(false);
 
   const [selectedMechanic, setSelectedMechanic] = useState<Mechanic | null>(null);
-  // ✅ เพิ่ม status ใน FormData
   const [mechanicFormData, setMechanicFormData] = useState<{name: string, email: string, phone: string, specialty: string, status: MechanicStatus}>({ 
       name: "", email: "", phone: "", specialty: "ช่างซ่อมทั่วไป", status: "active" 
   });
@@ -244,9 +244,13 @@ export default function AdminDashboard() {
     return jobs.filter(job => {
       const jobMonth = job.rawDate.slice(0, 7);
       const isMonthMatch = jobMonth === reportMonth;
+      
+      // ✅ เพิ่ม Logic กรองประเภท 'all'
       let isTypeMatch = false;
-      if (reportType === 'net_topics') isTypeMatch = job.id.startsWith('N');
-      if (reportType === 'system_topics') isTypeMatch = job.id.startsWith('S');
+      if (reportType === 'all') isTypeMatch = true; 
+      else if (reportType === 'net_topics') isTypeMatch = job.id.startsWith('N');
+      else if (reportType === 'system_topics') isTypeMatch = job.id.startsWith('S');
+      
       return isMonthMatch && isTypeMatch;
     });
   }, [jobs, reportMonth, reportType]);
@@ -376,7 +380,7 @@ export default function AdminDashboard() {
       email: mechanic.email || "",
       phone: mechanic.phone || "",
       specialty: "ช่างซ่อมทั่วไป",
-      status: mechanic.status // ✅ เก็บสถานะเดิมไว้
+      status: mechanic.status
     });
     setMechanicModalOpen(true);
   };
@@ -391,7 +395,6 @@ export default function AdminDashboard() {
         Swal.fire('ข้อมูลไม่ถูกต้อง', 'เบอร์โทรศัพท์ต้องเป็นตัวเลข 10 หลัก', 'warning');
         return;
     }
-    // ✅ Validation อีเมล
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(newMechanicData.email)) {
         Swal.fire('ข้อมูลไม่ถูกต้อง', 'กรุณากรอกอีเมลให้ถูกต้อง (เช่น example@mail.com)', 'warning');
@@ -422,14 +425,12 @@ export default function AdminDashboard() {
   const handleUpdateMechanic = async () => {
     if (!selectedMechanic) return;
 
-    // ✅ เช็คว่ามีการแก้ไขข้อมูลหรือไม่ (เทียบกับข้อมูลเดิม)
     const isNameChanged = mechanicFormData.name !== selectedMechanic.name;
     const isEmailChanged = mechanicFormData.email !== selectedMechanic.email;
     const isPhoneChanged = mechanicFormData.phone !== selectedMechanic.phone;
     const isStatusChanged = mechanicFormData.status !== selectedMechanic.status;
 
     if (!isNameChanged && !isEmailChanged && !isPhoneChanged && !isStatusChanged) {
-        // ถ้าไม่มีการเปลี่ยนแปลง ปิด Modal เลย ไม่ต้องแจ้งเตือน
         setMechanicModalOpen(false);
         return;
     }
@@ -440,7 +441,6 @@ export default function AdminDashboard() {
         return;
     }
 
-    // ✅ Validation อีเมล
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(mechanicFormData.email)) {
         Swal.fire('ข้อมูลไม่ถูกต้อง', 'กรุณากรอกอีเมลให้ถูกต้อง (เช่น example@mail.com)', 'warning');
@@ -448,13 +448,12 @@ export default function AdminDashboard() {
     }
 
     try {
-      // ✅ ส่งข้อมูลไปอัปเดต (รวมทั้ง status ด้วย)
       const payload = { 
           id: selectedMechanic.id, 
           ...mechanicFormData, 
           phone: cleanTel, 
           specialty: "ช่างซ่อมทั่วไป",
-          status: mechanicFormData.status // ส่งสถานะใหม่ไปด้วย
+          status: mechanicFormData.status 
       };
 
       const res = await fetch('http://localhost:4000/admin/mechanics/edit', {
@@ -481,7 +480,6 @@ export default function AdminDashboard() {
     }
   };
 
-  // ✅ แก้ไขปุ่ม Toggle Status: แค่เปลี่ยน State (ยังไม่ส่ง API)
   const handleToggleMechanicStatus = () => {
     const newStatus = mechanicFormData.status === "active" ? "inactive" : "active";
     setMechanicFormData({ ...mechanicFormData, status: newStatus });
@@ -1086,11 +1084,11 @@ export default function AdminDashboard() {
           <div className="animate-fadeIn">
             <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm mb-6 flex flex-wrap items-center gap-4 no-print">
               <div className="flex flex-col"><span className="text-xs text-gray-500 font-bold mb-1">เลือกเดือน</span><input type="month" value={reportMonth} onChange={(e) => setReportMonth(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" /></div>
-              <div className="flex flex-col"><span className="text-xs text-gray-500 font-bold mb-1">เลือกประเภท</span><select value={reportType} onChange={(e) => setReportType(e.target.value as any)} className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"><option value="net_topics">Network (ซ่อมเน็ต)</option><option value="system_topics">System (ฮาร์ดแวร์/ซอฟต์แวร์)</option></select></div>
+              <div className="flex flex-col"><span className="text-xs text-gray-500 font-bold mb-1">เลือกประเภท</span><select value={reportType} onChange={(e) => setReportType(e.target.value as any)} className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"><option value="all">ทั้งหมด (All Categories)</option><option value="net_topics">Network (ซ่อมเน็ต)</option><option value="system_topics">System (ฮาร์ดแวร์/ซอฟต์แวร์)</option></select></div>
               <button onClick={handlePrint} className="ml-auto flex items-center gap-2 bg-gray-900 text-white px-5 py-2.5 rounded-lg hover:bg-gray-800 transition-colors shadow-md font-bold text-sm"><FaPrint /> พิมพ์รายงาน / บันทึก PDF</button>
             </div>
             <div className="bg-white p-8 rounded-xl shadow-lg print-container border border-gray-200">
-              <div className="text-center mb-8 border-b pb-4"><div className="flex items-center justify-center gap-2 mb-2"><Image src="/logo.png" alt="Logo" width={50} height={50} /><h1 className="text-2xl font-bold">รายงานสรุปการแจ้งซ่อม (Maintenance Report)</h1></div><p className="text-gray-600">ประจำเดือน: <span className="font-bold text-black">{new Date(reportMonth).toLocaleDateString('th-TH', { month: 'long', year: 'numeric' })}</span> | ประเภท: <span className="font-bold text-black">{reportType === 'net_topics' ? 'Network (ระบบเครือข่าย)' : 'System (ฮาร์ดแวร์/ซอฟต์แวร์)'}</span></p></div>
+              <div className="text-center mb-8 border-b pb-4"><div className="flex items-center justify-center gap-2 mb-2"><Image src="/logo.png" alt="Logo" width={50} height={50} /><h1 className="text-2xl font-bold">รายงานสรุปการแจ้งซ่อม (Maintenance Report)</h1></div><p className="text-gray-600">ประจำเดือน: <span className="font-bold text-black">{new Date(reportMonth).toLocaleDateString('th-TH', { month: 'long', year: 'numeric' })}</span> | ประเภท: <span className="font-bold text-black">{reportType === 'all' ? 'ทั้งหมด (All Categories)' : (reportType === 'net_topics' ? 'Network (ระบบเครือข่าย)' : 'System (ฮาร์ดแวร์/ซอฟต์แวร์)')}</span></p></div>
               <table className="report-table w-full text-sm text-left mb-8"><thead className="bg-gray-100 text-gray-900 font-bold uppercase"><tr><th className="p-3 border w-32">วันที่แจ้ง</th><th className="p-3 border w-48">ผู้แจ้ง / สถานที่</th><th className="p-3 border">รายละเอียดงาน</th><th className="p-3 border w-40">ช่างที่รับซ่อม</th><th className="p-3 border text-center w-32">สถานะ</th><th className="p-3 border w-40">หมายเหตุ</th></tr></thead><tbody>{reportData.length === 0 ? (<tr><td colSpan={6} className="p-4 text-center text-gray-500">ไม่มีข้อมูลในเดือนนี้</td></tr>) : (reportData.map((job, index) => (<tr key={index} className="border-b"><td className="p-3 border align-top">{job.scheduled}</td>
               {/* ✅ เพิ่มเบอร์โทรผู้แจ้ง */}
               <td className="p-3 border align-top">
